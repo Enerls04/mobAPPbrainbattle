@@ -40,17 +40,29 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final _formKey = GlobalKey<FormState>();
+  final _registrationFormKey = GlobalKey<FormState>();
+  final _signInFormKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
   bool _registered = false;
+  bool _isSignIn = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   String _name = '';
   String _email = '';
+  String _accountPassword = '';
+  String? _authError;
+  String _gameMode = 'Solo';
+  _GameCategory? _activeGame;
+  int _questionIndex = 0;
+  int _playerOneScore = 0;
+  int _playerTwoScore = 0;
+  int _activePlayer = 1;
+  bool? _lastAnswerCorrect;
+  int? _selectedAnswerIndex;
 
   @override
   void dispose() {
@@ -62,14 +74,63 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _register() {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_registrationFormKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _name = _nameController.text.trim();
       _email = _emailController.text.trim();
+      _accountPassword = _passwordController.text;
+      _authError = null;
       _passwordController.clear();
       _confirmPasswordController.clear();
       _registered = true;
+    });
+  }
+
+  void _signIn() {
+    if (!_signInFormKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    final email = _emailController.text.trim();
+    if (email.toLowerCase() != _email.toLowerCase() ||
+        _passwordController.text != _accountPassword) {
+      setState(() => _authError = 'Email or password is incorrect.');
+      return;
+    }
+    setState(() {
+      _authError = null;
+      _passwordController.clear();
+      _registered = true;
+    });
+  }
+
+  void _showSignIn() {
+    setState(() {
+      _isSignIn = true;
+      _registered = false;
+      _authError = null;
+      _passwordController.clear();
+      _confirmPasswordController.clear();
+    });
+  }
+
+  void _showRegistration() {
+    setState(() {
+      _isSignIn = false;
+      _registered = false;
+      _authError = null;
+      _passwordController.clear();
+      _confirmPasswordController.clear();
+    });
+  }
+
+  void _signOut() {
+    setState(() {
+      _registered = false;
+      _isSignIn = true;
+      _authError = null;
+      _passwordController.clear();
+      _confirmPasswordController.clear();
+      _emailController.text = _email;
     });
   }
 
@@ -90,7 +151,13 @@ class _HomePageState extends State<HomePage> {
               child: child,
             ),
           ),
-          child: _registered ? _buildWelcome() : _buildRegistration(),
+          child: !_registered
+              ? _isSignIn
+                    ? _buildSignIn()
+                    : _buildRegistration()
+              : _activeGame == null
+              ? _buildWelcome()
+              : _buildGameScreen(),
         ),
       ),
     );
@@ -101,7 +168,7 @@ class _HomePageState extends State<HomePage> {
       key: const ValueKey('registration'),
       padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
       child: Form(
-        key: _formKey,
+        key: _registrationFormKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -267,22 +334,200 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             const SizedBox(height: 20),
-            const Center(
-              child: Text.rich(
-                TextSpan(
-                  text: 'Already have an account? ',
-                  style: TextStyle(color: Color(0xFF777887), fontSize: 14),
-                  children: [
-                    TextSpan(
-                      text: 'Sign in',
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  const Text(
+                    'Already have an account? ',
+                    style: TextStyle(color: Color(0xFF777887), fontSize: 14),
+                  ),
+                  TextButton(
+                    onPressed: _showSignIn,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Sign in',
                       style: TextStyle(
                         color: Color(0xFF7454E9),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSignIn() {
+    return SingleChildScrollView(
+      key: const ValueKey('sign-in'),
+      padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+      child: Form(
+        key: _signInFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF7454E9), Color(0xFF9B72F2)],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2A7454E9),
+                    blurRadius: 18,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.psychology_rounded,
+                color: Colors.white,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 30),
+            const Text(
+              'Welcome back',
+              style: TextStyle(
+                fontSize: 34,
+                height: 1.1,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF20202A),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Sign in to continue your Brain Battle.',
+              style: TextStyle(
+                fontSize: 16,
+                height: 1.5,
+                color: Color(0xFF777887),
+              ),
+            ),
+            const SizedBox(height: 32),
+            _buildField(
+              controller: _emailController,
+              label: 'Email address',
+              hint: 'you@example.com',
+              icon: Icons.mail_outline_rounded,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              validator: (value) {
+                final email = value?.trim() ?? '';
+                if (email.isEmpty) return 'Please enter your email';
+                if (!email.contains('@') || !email.contains('.')) {
+                  return 'Enter a valid email';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            _buildField(
+              controller: _passwordController,
+              label: 'Password',
+              hint: 'Enter your password',
+              icon: Icons.lock_outline_rounded,
+              obscureText: _obscurePassword,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _signIn(),
+              validator: (value) => value == null || value.isEmpty
+                  ? 'Please enter your password'
+                  : null,
+              suffix: IconButton(
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: const Color(0xFF999BA8),
+                ),
+              ),
+            ),
+            if (_authError != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _authError!,
+                style: const TextStyle(
+                  color: Color(0xFFD95765),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 26),
+            SizedBox(
+              width: double.infinity,
+              height: 58,
+              child: ElevatedButton(
+                onPressed: _signIn,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF7454E9),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Sign in',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    Icon(Icons.arrow_forward_rounded, size: 20),
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: 20),
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  const Text(
+                    'New to Brain Battle? ',
+                    style: TextStyle(color: Color(0xFF777887), fontSize: 14),
+                  ),
+                  TextButton(
+                    onPressed: _showRegistration,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Create account',
+                      style: TextStyle(
+                        color: Color(0xFF7454E9),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              'Demo account sign-in is available after creating an account in this session.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Color(0xFF999BA8)),
             ),
           ],
         ),
@@ -450,18 +695,19 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: const Color(0xFFE9E8F3)),
+              IconButton(
+                tooltip: 'Sign out',
+                onPressed: _signOut,
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF6F5CD7),
+                  side: const BorderSide(color: Color(0xFFE9E8F3)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  fixedSize: const Size(46, 46),
                 ),
-                child: const Icon(
-                  Icons.notifications_none_rounded,
-                  color: Color(0xFF6F5CD7),
-                ),
+                icon: const Icon(Icons.logout_rounded),
               ),
             ],
           ),
@@ -557,6 +803,35 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: _ModeButton(
+                  label: 'Play with friends',
+                  subtitle: 'Pass & play',
+                  icon: Icons.people_alt_rounded,
+                  selected: _gameMode == 'Friends',
+                  onTap: () => setState(
+                    () =>
+                        _gameMode = _gameMode == 'Friends' ? 'Solo' : 'Friends',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _ModeButton(
+                  label: 'Battle',
+                  subtitle: 'Quiz challenge',
+                  icon: Icons.sports_martial_arts_rounded,
+                  selected: _gameMode == 'Battle',
+                  onTap: () => setState(
+                    () => _gameMode = _gameMode == 'Battle' ? 'Solo' : 'Battle',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
           const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -578,39 +853,301 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Expanded(
             child: GridView.count(
               crossAxisCount: 2,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 1.08,
-              children: const [
+              childAspectRatio: 1.12,
+              children: [
                 _GameCard(
                   title: 'Word Rush',
                   subtitle: 'Vocabulary',
                   icon: Icons.menu_book_rounded,
                   color: Color(0xFFFFA66A),
+                  onTap: () => _startGame(_gameCategories[0]),
                 ),
                 _GameCard(
-                  title: 'Mind Math',
-                  subtitle: 'Numbers',
-                  icon: Icons.calculate_rounded,
+                  title: 'Geography',
+                  subtitle: 'Places & maps',
+                  icon: Icons.public_rounded,
                   color: Color(0xFF66C4C1),
+                  onTap: () => _startGame(_gameCategories[1]),
                 ),
                 _GameCard(
-                  title: 'Memory',
-                  subtitle: 'Focus',
-                  icon: Icons.grid_view_rounded,
-                  color: Color(0xFF8A72F0),
+                  title: 'Nature',
+                  subtitle: 'Wild world',
+                  icon: Icons.eco_rounded,
+                  color: Color(0xFF58B89F),
+                  onTap: () => _startGame(_gameCategories[2]),
                 ),
                 _GameCard(
-                  title: 'Quick Quiz',
-                  subtitle: 'Knowledge',
-                  icon: Icons.bolt_rounded,
+                  title: 'History',
+                  subtitle: 'Past & people',
+                  icon: Icons.account_balance_rounded,
                   color: Color(0xFFEFA0B6),
+                  onTap: () => _startGame(_gameCategories[3]),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _startGame(_GameCategory category) {
+    setState(() {
+      _activeGame = category;
+      _questionIndex = 0;
+      _playerOneScore = 0;
+      _playerTwoScore = 0;
+      _activePlayer = 1;
+      _lastAnswerCorrect = null;
+      _selectedAnswerIndex = null;
+    });
+  }
+
+  void _answerQuestion(int optionIndex) {
+    final question = _activeGame!.questions[_questionIndex];
+    final correct = optionIndex == question.answerIndex;
+    setState(() {
+      if (correct && _activePlayer == 1) _playerOneScore++;
+      if (correct && _activePlayer == 2) _playerTwoScore++;
+      _lastAnswerCorrect = correct;
+      _selectedAnswerIndex = optionIndex;
+    });
+  }
+
+  void _nextQuestion() {
+    setState(() {
+      _lastAnswerCorrect = null;
+      _selectedAnswerIndex = null;
+      _questionIndex++;
+      if (_gameMode == 'Friends' &&
+          _questionIndex < _activeGame!.questions.length) {
+        _activePlayer = _activePlayer == 1 ? 2 : 1;
+      }
+    });
+  }
+
+  Widget _buildGameScreen() {
+    final game = _activeGame!;
+    final finished = _questionIndex >= game.questions.length;
+    final question = finished ? null : game.questions[_questionIndex];
+    return Container(
+      key: const ValueKey('game'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFF8F7FF), Color(0xFFF1F3FF)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                onPressed: () => setState(() => _activeGame = null),
+                icon: const Icon(Icons.arrow_back_rounded),
+                style: IconButton.styleFrom(backgroundColor: Colors.white),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  game.title,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF20202A),
+                  ),
+                ),
+              ),
+              _ModeTag(label: _gameMode),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (!finished)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: (_questionIndex + 1) / game.questions.length,
+                minHeight: 7,
+                color: const Color(0xFF7454E9),
+                backgroundColor: const Color(0xFFE5E1F7),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                finished
+                    ? 'Challenge complete'
+                    : 'Question ${_questionIndex + 1} of ${game.questions.length}',
+                style: const TextStyle(
+                  color: Color(0xFF777887),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              _ModeTag(
+                label: _gameMode == 'Friends'
+                    ? "Player $_activePlayer's turn"
+                    : 'Score: $_playerOneScore',
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (finished)
+            Expanded(child: Center(child: _buildResultCard()))
+          else ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1020202A),
+                    blurRadius: 18,
+                    offset: Offset(0, 7),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(game.emoji, style: const TextStyle(fontSize: 30)),
+                  const SizedBox(height: 12),
+                  Text(
+                    question!.prompt,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      height: 1.3,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF20202A),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            ...List.generate(question.options.length, (index) {
+              final correctAnswer = index == question.answerIndex;
+              final wrongAnswer =
+                  _lastAnswerCorrect == false && index == _selectedAnswerIndex;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _AnswerButton(
+                  label: question.options[index],
+                  enabled: _lastAnswerCorrect == null,
+                  isCorrect: _lastAnswerCorrect != null && correctAnswer,
+                  isWrong: wrongAnswer,
+                  onTap: () => _answerQuestion(index),
+                ),
+              );
+            }),
+            if (_lastAnswerCorrect != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                _lastAnswerCorrect!
+                    ? 'Correct! Great job.'
+                    : 'Not quite — the answer is ${question.options[question.answerIndex]}.',
+                style: TextStyle(
+                  color: _lastAnswerCorrect!
+                      ? const Color(0xFF328C72)
+                      : const Color(0xFFD95765),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: ElevatedButton(
+                  onPressed: _nextQuestion,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF7454E9),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: Text(
+                    _questionIndex == game.questions.length - 1
+                        ? 'See results'
+                        : 'Next question',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ] else
+              const Spacer(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultCard() {
+    final total = _activeGame!.questions.length;
+    final result = _gameMode == 'Friends'
+        ? _playerOneScore == _playerTwoScore
+              ? "It's a tie!"
+              : _playerOneScore > _playerTwoScore
+              ? 'Player 1 wins!'
+              : 'Player 2 wins!'
+        : 'You got $_playerOneScore out of $total!';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.emoji_events_rounded,
+            size: 64,
+            color: Color(0xFFFFC857),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            result,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w900,
+              color: Color(0xFF20202A),
+            ),
+          ),
+          if (_gameMode == 'Friends') ...[
+            const SizedBox(height: 12),
+            Text(
+              'Player 1: $_playerOneScore   •   Player 2: $_playerTwoScore',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF777887)),
+            ),
+          ],
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => setState(() => _activeGame = null),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF7454E9),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+              ),
+              child: const Text('Back to games'),
             ),
           ),
         ],
@@ -681,60 +1218,384 @@ class _GameCard extends StatelessWidget {
     required this.subtitle,
     required this.icon,
     required this.color,
+    required this.onTap,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
   final Color color;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F20202A),
-            blurRadius: 16,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF20202A),
-                ),
-              ),
-              Text(
-                subtitle,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF777887)),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0F20202A),
+                blurRadius: 16,
+                offset: Offset(0, 6),
               ),
             ],
           ),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF20202A),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF777887),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
+
+class _ModeButton extends StatelessWidget {
+  const _ModeButton({
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? const Color(0xFF7454E9) : Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                color: selected ? Colors.white : const Color(0xFF7454E9),
+                size: 22,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected
+                            ? Colors.white
+                            : const Color(0xFF292735),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected
+                            ? Colors.white70
+                            : const Color(0xFF777887),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeTag extends StatelessWidget {
+  const _ModeTag({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(
+      color: const Color(0xFFECE8FF),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Color(0xFF7454E9),
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
+}
+
+class _AnswerButton extends StatelessWidget {
+  const _AnswerButton({
+    required this.label,
+    required this.enabled,
+    required this.isCorrect,
+    required this.isWrong,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final bool isCorrect;
+  final bool isWrong;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = isCorrect
+        ? const Color(0xFFE6F7F1)
+        : isWrong
+        ? const Color(0xFFFFECEE)
+        : Colors.white;
+    final border = isCorrect
+        ? const Color(0xFF58B89F)
+        : isWrong
+        ? const Color(0xFFE05A67)
+        : const Color(0xFFE8E9F0);
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: enabled ? onTap : null,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: const Color(0xFF292735),
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          side: BorderSide(color: border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+}
+
+class _Question {
+  const _Question(this.prompt, this.options, this.answerIndex);
+
+  final String prompt;
+  final List<String> options;
+  final int answerIndex;
+}
+
+class _GameCategory {
+  const _GameCategory({
+    required this.title,
+    required this.emoji,
+    required this.questions,
+  });
+
+  final String title;
+  final String emoji;
+  final List<_Question> questions;
+}
+
+const _gameCategories = [
+  _GameCategory(
+    title: 'Word Rush',
+    emoji: '📚',
+    questions: [
+      _Question('What does “brave” mean?', [
+        'Courageous',
+        'Sleepy',
+        'Tiny',
+        'Angry',
+      ], 0),
+      _Question('Which word means the opposite of “ancient”?', [
+        'Old',
+        'Modern',
+        'Historic',
+        'Famous',
+      ], 1),
+      _Question('What is a synonym for “rapid”?', [
+        'Slow',
+        'Quiet',
+        'Quick',
+        'Soft',
+      ], 2),
+      _Question('Which one is a fruit?', [
+        'Carrot',
+        'Potato',
+        'Apple',
+        'Celery',
+      ], 2),
+      _Question('What does “curious” mean?', [
+        'Eager to learn',
+        'Very tired',
+        'Not moving',
+        'Feeling cold',
+      ], 0),
+    ],
+  ),
+  _GameCategory(
+    title: 'Geography',
+    emoji: '🌍',
+    questions: [
+      _Question('What is the largest ocean on Earth?', [
+        'Atlantic',
+        'Indian',
+        'Arctic',
+        'Pacific',
+      ], 3),
+      _Question('What is the capital of Mongolia?', [
+        'Darkhan',
+        'Ulaanbaatar',
+        'Erdenet',
+        'Khovd',
+      ], 1),
+      _Question('Which continent is Egypt in?', [
+        'Africa',
+        'Europe',
+        'Asia',
+        'South America',
+      ], 0),
+      _Question('Which is the highest mountain above sea level?', [
+        'K2',
+        'Kilimanjaro',
+        'Mount Everest',
+        'Denali',
+      ], 2),
+      _Question('Which country is shaped like a boot?', [
+        'Greece',
+        'Italy',
+        'Portugal',
+        'Norway',
+      ], 1),
+    ],
+  ),
+  _GameCategory(
+    title: 'Nature',
+    emoji: '🌿',
+    questions: [
+      _Question('What gas do plants absorb from the air?', [
+        'Oxygen',
+        'Carbon dioxide',
+        'Helium',
+        'Hydrogen',
+      ], 1),
+      _Question('What is the largest animal on Earth?', [
+        'African elephant',
+        'Blue whale',
+        'Giraffe',
+        'Polar bear',
+      ], 1),
+      _Question('What do bees collect from flowers?', [
+        'Nectar',
+        'Sand',
+        'Dew',
+        'Seeds',
+      ], 0),
+      _Question('Which part of a plant absorbs water?', [
+        'Flower',
+        'Leaf',
+        'Root',
+        'Fruit',
+      ], 2),
+      _Question('What is a baby frog called?', [
+        'Cub',
+        'Tadpole',
+        'Calf',
+        'Chick',
+      ], 1),
+    ],
+  ),
+  _GameCategory(
+    title: 'History',
+    emoji: '🏛️',
+    questions: [
+      _Question('Which ancient civilization built the pyramids at Giza?', [
+        'Romans',
+        'Ancient Egyptians',
+        'Maya',
+        'Vikings',
+      ], 1),
+      _Question('Who was the first person to walk on the Moon?', [
+        'Yuri Gagarin',
+        'Neil Armstrong',
+        'Buzz Aldrin',
+        'John Glenn',
+      ], 1),
+      _Question('The Mongol Empire was founded by whom?', [
+        'Kublai Khan',
+        'Genghis Khan',
+        'Attila',
+        'Ogedei Khan',
+      ], 1),
+      _Question('Where did the Olympic Games begin?', [
+        'Ancient Greece',
+        'Ancient Rome',
+        'China',
+        'Persia',
+      ], 0),
+      _Question('Which invention is Johannes Gutenberg known for?', [
+        'Steam engine',
+        'Printing press',
+        'Telephone',
+        'Compass',
+      ], 1),
+    ],
+  ),
+];
