@@ -63,6 +63,8 @@ class _HomePageState extends State<HomePage> {
   int _activePlayer = 1;
   bool? _lastAnswerCorrect;
   int? _selectedAnswerIndex;
+  int _lastPointsAwarded = 0;
+  DateTime? _questionStartedAt;
 
   @override
   void dispose() {
@@ -172,30 +174,7 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF7454E9), Color(0xFF9B72F2)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x2A7454E9),
-                    blurRadius: 18,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.psychology_rounded,
-                color: Colors.white,
-                size: 32,
-              ),
-            ),
+            const _CuteBrainLogo(size: 58),
             const SizedBox(height: 30),
             const Text(
               'Create account',
@@ -375,28 +354,7 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF7454E9), Color(0xFF9B72F2)],
-                ),
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x2A7454E9),
-                    blurRadius: 18,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.psychology_rounded,
-                color: Colors.white,
-                size: 32,
-              ),
-            ),
+            const _CuteBrainLogo(size: 58),
             const SizedBox(height: 30),
             const Text(
               'Welcome back',
@@ -622,43 +580,7 @@ class _HomePageState extends State<HomePage> {
         children: [
           Row(
             children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF7454E9), Color(0xFF9B72F2)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x257454E9),
-                      blurRadius: 14,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: const Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Icon(
-                      Icons.psychology_alt_rounded,
-                      color: Colors.white,
-                      size: 30,
-                    ),
-                    Positioned(
-                      right: 8,
-                      bottom: 7,
-                      child: CircleAvatar(
-                        radius: 3,
-                        backgroundColor: Color(0xFFFFCA67),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const _CuteBrainLogo(size: 50),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -906,17 +828,28 @@ class _HomePageState extends State<HomePage> {
       _activePlayer = 1;
       _lastAnswerCorrect = null;
       _selectedAnswerIndex = null;
+      _lastPointsAwarded = 0;
+      _questionStartedAt = DateTime.now();
     });
   }
 
   void _answerQuestion(int optionIndex) {
     final question = _activeGame!.questions[_questionIndex];
     final correct = optionIndex == question.answerIndex;
+    final elapsed = DateTime.now().difference(_questionStartedAt!);
+    final points = !correct
+        ? 0
+        : elapsed <= const Duration(seconds: 5)
+        ? 30
+        : elapsed <= const Duration(seconds: 10)
+        ? 20
+        : 10;
     setState(() {
-      if (correct && _activePlayer == 1) _playerOneScore++;
-      if (correct && _activePlayer == 2) _playerTwoScore++;
+      if (_activePlayer == 1) _playerOneScore += points;
+      if (_activePlayer == 2) _playerTwoScore += points;
       _lastAnswerCorrect = correct;
       _selectedAnswerIndex = optionIndex;
+      _lastPointsAwarded = points;
     });
   }
 
@@ -924,10 +857,14 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _lastAnswerCorrect = null;
       _selectedAnswerIndex = null;
+      _lastPointsAwarded = 0;
       _questionIndex++;
       if (_gameMode == 'Friends' &&
           _questionIndex < _activeGame!.questions.length) {
         _activePlayer = _activePlayer == 1 ? 2 : 1;
+      }
+      if (_questionIndex < _activeGame!.questions.length) {
+        _questionStartedAt = DateTime.now();
       }
     });
   }
@@ -997,7 +934,7 @@ class _HomePageState extends State<HomePage> {
               ),
               _ModeTag(
                 label: _gameMode == 'Friends'
-                    ? "Player $_activePlayer's turn"
+                    ? 'P1: $_playerOneScore · P2: $_playerTwoScore'
                     : 'Score: $_playerOneScore',
               ),
             ],
@@ -1034,6 +971,16 @@ class _HomePageState extends State<HomePage> {
                       color: Color(0xFF20202A),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Fast answers earn more: under 5 sec = 30 · under 10 sec = 20 · otherwise 10',
+                    style: TextStyle(
+                      color: Color(0xFF777887),
+                      fontSize: 12,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1057,7 +1004,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 2),
               Text(
                 _lastAnswerCorrect!
-                    ? 'Correct! Great job.'
+                    ? 'Correct! +$_lastPointsAwarded points'
                     : 'Not quite — the answer is ${question.options[question.answerIndex]}.',
                 style: TextStyle(
                   color: _lastAnswerCorrect!
@@ -1096,14 +1043,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildResultCard() {
-    final total = _activeGame!.questions.length;
     final result = _gameMode == 'Friends'
         ? _playerOneScore == _playerTwoScore
               ? "It's a tie!"
               : _playerOneScore > _playerTwoScore
               ? 'Player 1 wins!'
               : 'Player 2 wins!'
-        : 'You got $_playerOneScore out of $total!';
+        : 'You scored $_playerOneScore points!';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
@@ -1132,7 +1078,7 @@ class _HomePageState extends State<HomePage> {
           if (_gameMode == 'Friends') ...[
             const SizedBox(height: 12),
             Text(
-              'Player 1: $_playerOneScore   •   Player 2: $_playerTwoScore',
+              'Player 1: $_playerOneScore pts   •   Player 2: $_playerTwoScore pts',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Color(0xFF777887)),
             ),
@@ -1148,6 +1094,66 @@ class _HomePageState extends State<HomePage> {
                 padding: const EdgeInsets.symmetric(vertical: 15),
               ),
               child: const Text('Back to games'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CuteBrainLogo extends StatelessWidget {
+  const _CuteBrainLogo({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF9B72F2), Color(0xFF7454E9), Color(0xFF6448D8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(size * 0.34),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0x407454E9),
+            blurRadius: size * 0.3,
+            offset: Offset(0, size * 0.12),
+          ),
+        ],
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(
+            Icons.face_3_rounded,
+            color: const Color(0xFFFFF8FF),
+            size: size * 0.68,
+          ),
+          Positioned(
+            top: size * 0.12,
+            right: size * 0.15,
+            child: Icon(
+              Icons.auto_awesome_rounded,
+              color: const Color(0xFFFFD267),
+              size: size * 0.22,
+            ),
+          ),
+          Positioned(
+            left: size * 0.12,
+            bottom: size * 0.18,
+            child: Container(
+              width: size * 0.1,
+              height: size * 0.1,
+              decoration: const BoxDecoration(
+                color: Color(0xFFFFB8CC),
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         ],
