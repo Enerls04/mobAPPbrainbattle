@@ -364,10 +364,10 @@ class _HomePageState extends State<HomePage> {
     return Container(
       key: const ValueKey('welcome'),
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFF7F8FC), Color(0xFFEFECFF)],
+          colors: [Color(0xFFF8F7FF), Color(0xFFF1F3FF)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -377,23 +377,73 @@ class _HomePageState extends State<HomePage> {
         children: [
           Row(
             children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF7454E9), Color(0xFF9B72F2)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x257454E9),
+                      blurRadius: 14,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: const Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(
+                      Icons.psychology_alt_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                    Positioned(
+                      right: 8,
+                      bottom: 7,
+                      child: CircleAvatar(
+                        radius: 3,
+                        backgroundColor: Color(0xFFFFCA67),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Text(
+                      'BRAIN BATTLE',
+                      style: TextStyle(
+                        fontSize: 15,
+                        letterSpacing: 1.4,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF7454E9),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
                     Text(
-                      'Hello, $_name!',
+                      'Hey, $_name 👋',
                       style: const TextStyle(
-                        fontSize: 28,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF20202A),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       _email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 11,
                         color: Color(0xFF777887),
                       ),
                     ),
@@ -401,26 +451,31 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               Container(
-                width: 52,
-                height: 52,
+                width: 46,
+                height: 46,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF7454E9),
-                  borderRadius: BorderRadius.circular(16),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: const Color(0xFFE9E8F3)),
                 ),
                 child: const Icon(
                   Icons.notifications_none_rounded,
-                  color: Colors.white,
+                  color: Color(0xFF6F5CD7),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 22),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 18, 10, 18),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF7454E9), Color(0xFF9B72F2)],
+                colors: [
+                  Color(0xFF7454E9),
+                  Color(0xFF9B72F2),
+                  Color(0xFFB296FF),
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -428,71 +483,108 @@ class _HomePageState extends State<HomePage> {
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x287454E9),
-                  blurRadius: 24,
-                  offset: Offset(0, 12),
+                  blurRadius: 22,
+                  offset: Offset(0, 10),
                 ),
               ],
             ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  'Daily challenge',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'DAILY CHALLENGE',
+                        style: TextStyle(
+                          color: Color(0xFFE9E3FF),
+                          fontSize: 11,
+                          letterSpacing: 1.1,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(height: 7),
+                      Text(
+                        'Brain Boost',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      SizedBox(height: 13),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: LinearProgressIndicator(
+                              value: 0.65,
+                              minHeight: 7,
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(10),
+                              ),
+                              color: Colors.white,
+                              backgroundColor: Color(0x55FFFFFF),
+                            ),
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            '65%',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(height: 8),
-                Text(
-                  'Brain Boost',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
+                const SizedBox(width: 8),
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: const BoxDecoration(
+                    color: Color(0x32FFFFFF),
+                    shape: BoxShape.circle,
                   ),
-                ),
-                SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: LinearProgressIndicator(
-                        value: 0.65,
-                        minHeight: 7,
-                        borderRadius: BorderRadius.all(Radius.circular(10)),
-                        color: Colors.white,
-                        backgroundColor: Color(0x55FFFFFF),
-                      ),
-                    ),
-                    SizedBox(width: 12),
-                    Text(
-                      '65%',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+                  child: const Icon(
+                    Icons.emoji_events_rounded,
+                    color: Color(0xFFFFD267),
+                    size: 42,
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          const Text(
-            'Today\'s games',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF20202A),
-            ),
+          const SizedBox(height: 22),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Today\'s games',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF20202A),
+                ),
+              ),
+              Text(
+                'View all',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF7454E9),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Expanded(
             child: GridView.count(
               crossAxisCount: 2,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
+              childAspectRatio: 1.08,
               children: const [
                 _GameCard(
                   title: 'Word Rush',
