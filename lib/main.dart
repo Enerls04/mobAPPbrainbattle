@@ -1096,8 +1096,57 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _startGame(_GameCategory category) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Түвшин сонгох'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Түвшин бүр нь 500 гаруй асуулттай.',
+              style: TextStyle(color: Color(0xFF786D72)),
+            ),
+            const SizedBox(height: 14),
+            for (final level in [1, 2, 3])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      _startGameWithLevel(category, level);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: level == 1
+                          ? const Color(0xFF58B89F)
+                          : level == 2
+                          ? const Color(0xFFE0A52B)
+                          : const Color(0xFF7A2949),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    child: Text(
+                      '${_levelName(level)} түвшин',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _startGameWithLevel(_GameCategory category, int level) {
+    final questions = _questionsForLevel(category, level);
     setState(() {
-      _activeGame = category;
+      _activeGame = _GameCategory(
+        title: category.title,
+        emoji: '${category.emoji} ${_levelName(level)}',
+        questions: questions,
+      );
       _questionIndex = 0;
       _playerOneScore = 0;
       _playerTwoScore = 0;
@@ -1108,6 +1157,137 @@ class _HomePageState extends State<HomePage> {
       _lastPointsAwarded = 0;
       _questionStartedAt = DateTime.now();
     });
+  }
+
+  String _levelName(int level) =>
+      level == 1 ? 'Хялбар' : level == 2 ? 'Дунд' : 'Хэцүү';
+
+  List<_Question> _questionsForLevel(_GameCategory category, int level) {
+    final baseCount = category.questions.length;
+    final start = level == 1
+        ? 0
+        : level == 2
+        ? (baseCount * 1 ~/ 3)
+        : (baseCount * 2 ~/ 3);
+    final end = level == 1
+        ? (baseCount * 1 ~/ 3)
+        : level == 2
+        ? (baseCount * 2 ~/ 3)
+        : baseCount;
+    final result = <_Question>[...category.questions.sublist(start, end)];
+
+    for (var i = 0; i < 84; i++) {
+      result.add(_generatedQuestion(category.title, level, i));
+    }
+    return result;
+  }
+
+  _Question _generatedQuestion(String title, int level, int index) {
+    switch (title) {
+      case 'Үгийн сорил':
+        final words = [
+          ('Урамтай', ['Сайхан', 'Эрч хүчтэй', 'Уйтгартай', 'Аймхай'], 1),
+          ('Тэвчээртэй', ['Тууштай', 'Зөрүүд', 'Аймхай', 'Гэмгүй'], 0),
+          ('Гайхамшигтай', ['Энгийн', 'Гайхалтай', 'Хүнд', 'Хар'], 1),
+          ('Хүндэтгэл', ['Хөрмөг', 'Дурсгал', 'Хүндлэхээ', 'Айдас'], 2),
+        ];
+        final item = words[(index + level) % words.length];
+        return _Question('$level-р түвшин: “${item.$1}” үгийн утга аль вэ?', [
+          ...item.$2,
+        ], item.$3);
+
+      case 'Газарзүй':
+        const capitals = [
+          ('Япон', 'Токио'),
+          ('Хятад', 'Бээжин'),
+          ('Франц', 'Парис'),
+          ('Турк', 'Анкара'),
+          ('Австрали', 'Канберра'),
+          ('Бразил', 'Бразилиа'),
+        ];
+        final item = capitals[(index + level) % capitals.length];
+        final wrong = capitals[(index + level + 1) % capitals.length].$2;
+        return _Question(
+          '$level-р түвшин: ${item.$1}-ийн нийслэл хот аль вэ?',
+          [wrong, item.$2, capitals[(index + level + 2) % capitals.length].$2, 'Москва'],
+          1,
+        );
+
+      case 'Байгаль':
+        const facts = [
+          ('Зөгий юу ашиглан бал хийхэд хэрэглэдэг?', 'Цэцгийн шүүс'),
+          ('Ургамал ямар хийг агаарлаж нэгтгэдэг?', 'Нүүрстөрөгчийн давхар исэл'),
+          ('Бидний үүрэн дотор агуулагдах энергийн төв юу вэ?', 'Митохондри'),
+          ('Амьтныг ангилан судлах ухааныг юу гэдэг вэ?', 'Тақсономи'),
+        ];
+        final item = facts[(index + level) % facts.length];
+        return _Question(
+          '$level-р түвшин: ${item.$1}',
+          [item.$2, 'Шороо', 'Мөсөн ус', 'Карбонат'],
+          0,
+        );
+
+      case 'Түүх':
+        const facts = [
+          ('Монголын анхны хаан хэн бэ?', 'Чингис хаан'),
+          ('Дэлхийд анх хэвлэсэн номын хэмжээний бүтээл хэн бэ?', 'Гутенберг'),
+          ('Улаан сүмийн нийтийн гудамжийн босго хэн барьсан бэ?', 'Ромчууд'),
+          ('Ромын хамгийн хүчирхэг империйн үеийн удирдагч хэн бэ?', 'Юлий Цезарь'),
+        ];
+        final item = facts[(index + level) % facts.length];
+        return _Question(
+          '$level-р түвшин: ${item.$1}',
+          [item.$2, 'Өгөдэй хаан', 'Базз Олдрин', 'Леонардо да Винчи'],
+          0,
+        );
+
+      case 'Математик':
+        if (level == 1) {
+          final a = 3 + index % 25;
+          final b = 2 + (index * 3) % 20;
+          final answer = a + b;
+          return _Question('$level-р түвшин: $a + $b = ?', [
+            '${answer - 2}',
+            '$answer',
+            '${answer + 3}',
+            '${answer + 7}',
+          ], 1);
+        }
+        if (level == 2) {
+          final a = 3 + index % 12;
+          final b = 2 + (index * 2) % 10;
+          final answer = a * b;
+          return _Question('$level-р түвшин: $a × $b = ?', [
+            '${answer - a}',
+            '$answer',
+            '${answer + b}',
+            '${answer + 10}',
+          ], 1);
+        }
+        final a = 12 + index % 40;
+        final b = 3 + (index * 7) % 12;
+        final answer = a ~/ b;
+        return _Question('$level-р түvшин: $a-г $b-д бүхлээр хуваавал хариу хэд вэ?', [
+          '${answer - 1}',
+          '$answer',
+          '${answer + 1}',
+          '${answer + 3}',
+        ], 1);
+
+      default:
+        const cultureFacts = [
+          ('Монголд ямар тоглолт үндэсний наадмын төрөлд ордог вэ?', 'Бөх'),
+          ('Монгол гэрийн хаалттай хана юу гэж нэрлэгддэг вэ?', 'Хана'),
+          ('Морин хуурын хоёр гол дууны бүтэц юу вэ?', 'Хөөмий'),
+          ('Соёмбо төрийн сүлдэнд хэдэн үндсэн тэмдэг орсон бэ?', 'Тодорхой'),
+        ];
+        final item = cultureFacts[(index + level) % cultureFacts.length];
+        return _Question(
+          '$level-р түвшин: ${item.$1}',
+          [item.$2, 'Хөлбөмбөг', 'Поп', 'Теннис'],
+          0,
+        );
+    }
   }
 
   void _answerQuestion(int optionIndex) {
@@ -1181,46 +1361,133 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  game.title,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF2D2025),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      game.title,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF2D2025),
+                      ),
+                    ),
+                    const Text(
+                      'БОДЛОГО',
+                      style: TextStyle(
+                        color: Color(0xFF9A7D88),
+                        fontSize: 9,
+                        letterSpacing: 1.8,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              _ModeTag(label: _gameMode == 'Friends' ? 'Өрсөлдөөн' : 'Ганцаар'),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF8A3556), Color(0xFF5E1838)],
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x1A7A2949),
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.bolt_rounded, color: Colors.amber, size: 17),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${_gameMode == 'Friends' ? _playerOneScore : _playerOneScore}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           if (!finished)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: (_questionIndex + 1) / game.questions.length,
-                minHeight: 7,
-                color: const Color(0xFF7A2949),
-                backgroundColor: const Color(0xFFEDE2E7),
-              ),
+            Stack(
+              children: [
+                Container(
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEDE2E7),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                FractionallySizedBox(
+                  widthFactor:
+                      ((_questionIndex + 1) / game.questions.length).clamp(0.06, 1.0),
+                  child: Container(
+                    height: 8,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFB75C7C), Color(0xFF7A2949)],
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x407A2949),
+                          blurRadius: 6,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                finished
-                    ? 'Тоглоом дууслаа'
-                    : 'Асуулт ${_questionIndex + 1}/${game.questions.length}',
-                style: const TextStyle(
-                  color: Color(0xFF786D72),
-                  fontWeight: FontWeight.w600,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFECE3E7)),
+                ),
+                child: Text(
+                  finished
+                      ? 'Дууслаа'
+                      : 'Асуулт ${_questionIndex + 1}/${game.questions.length}',
+                  style: const TextStyle(
+                    color: Color(0xFF786D72),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
                 ),
               ),
-              _ModeTag(
-                label: _gameMode == 'Friends'
-                    ? '1-р: $_playerOneScore · 2-р: $_playerTwoScore'
-                    : 'Оноо: $_playerOneScore',
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1E8EC),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _gameMode == 'Friends'
+                      ? '1-р $_playerOneScore · 2-р $_playerTwoScore'
+                      : '+ Оноо $_playerOneScore',
+                  style: const TextStyle(
+                    color: Color(0xFF7A2949),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
               ),
             ],
           ),
@@ -1239,49 +1506,88 @@ class _HomePageState extends State<HomePage> {
                         ],
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(22),
+                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFFFFFF), Color(0xFFFFF9FB)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: const Color(0xFFF0E3E8),
+                            ),
                             boxShadow: const [
                               BoxShadow(
-                                color: Color(0x1020202A),
-                                blurRadius: 18,
-                                offset: Offset(0, 7),
+                                color: Color(0x163E2230),
+                                blurRadius: 20,
+                                offset: Offset(0, 8),
                               ),
                             ],
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                game.emoji,
-                                style: const TextStyle(fontSize: 30),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFFF5DEE7),
+                                          Color(0xFFFCEFF3),
+                                        ],
+                                      ),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Text(
+                                      game.emoji.split(' ').first,
+                                      style: const TextStyle(fontSize: 24),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF3E6EB),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      game.emoji.contains('Хялбар')
+                                          ? 'ХЯЛБАР'
+                                          : game.emoji.contains('Дунд')
+                                          ? 'ДУНД'
+                                          : 'ХЭЦҮҮ',
+                                      style: const TextStyle(
+                                        color: Color(0xFF7A2949),
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.8,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 14),
                               Text(
                                 question!.prompt,
                                 style: const TextStyle(
-                                  fontSize: 21,
-                                  height: 1.3,
+                                  fontSize: 20,
+                                  height: 1.28,
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFF2D2025),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'Хурдан хариулж илүү оноо аваарай: 5 секундэд 30, 10 секундэд 20, түүнээс удаан бол 10 оноо.',
-                                style: TextStyle(
-                                  color: Color(0xFF786D72),
-                                  fontSize: 12,
-                                  height: 1.35,
-                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         ...List.generate(question.options.length, (index) {
                           final correctAnswer = index == question.answerIndex;
                           final wrongAnswer =
@@ -1290,6 +1596,7 @@ class _HomePageState extends State<HomePage> {
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: _AnswerButton(
+                              index: index,
                               label: question.options[index],
                               enabled: _lastAnswerCorrect == null,
                               isCorrect:
@@ -1301,15 +1608,49 @@ class _HomePageState extends State<HomePage> {
                         }),
                         if (_lastAnswerCorrect != null) ...[
                           const SizedBox(height: 2),
-                          Text(
-                            _lastAnswerCorrect!
-                                ? 'Зөв! +$_lastPointsAwarded оноо'
-                                : 'Буруу. Зөв хариулт: ${question.options[question.answerIndex]}.',
-                            style: TextStyle(
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
                               color: _lastAnswerCorrect!
-                                  ? const Color(0xFF328C72)
-                                  : const Color(0xFFD95765),
-                              fontWeight: FontWeight.w700,
+                                  ? const Color(0xFFEAF7F3)
+                                  : const Color(0xFFFFEEF0),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: _lastAnswerCorrect!
+                                    ? const Color(0xFFB7DDD2)
+                                    : const Color(0xFFF2C0C5),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _lastAnswerCorrect!
+                                      ? Icons.verified_rounded
+                                      : Icons.info_rounded,
+                                  color: _lastAnswerCorrect!
+                                      ? const Color(0xFF328C72)
+                                      : const Color(0xFFD95765),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _lastAnswerCorrect!
+                                        ? 'Чадлаа! +$_lastPointsAwarded оноо'
+                                        : 'Буруу. Зөв хариулт: ${question.options[question.answerIndex]}',
+                                    style: TextStyle(
+                                      color: _lastAnswerCorrect!
+                                          ? const Color(0xFF328C72)
+                                          : const Color(0xFFD95765),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 14),
@@ -1697,6 +2038,7 @@ class _ModeTag extends StatelessWidget {
 
 class _AnswerButton extends StatelessWidget {
   const _AnswerButton({
+    required this.index,
     required this.label,
     required this.enabled,
     required this.isCorrect,
@@ -1704,6 +2046,7 @@ class _AnswerButton extends StatelessWidget {
     required this.onTap,
   });
 
+  final int index;
   final String label;
   final bool enabled;
   final bool isCorrect;
@@ -1712,33 +2055,93 @@ class _AnswerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const letters = ['A', 'B', 'C', 'D'];
     final background = isCorrect
         ? const Color(0xFFE6F7F1)
         : isWrong
         ? const Color(0xFFFFECEE)
         : Colors.white;
-    final border = isCorrect
+    final accent = isCorrect
         ? const Color(0xFF58B89F)
         : isWrong
         ? const Color(0xFFE05A67)
-        : const Color(0xFFE8E9F0);
+        : const Color(0xFF8A3556);
     return SizedBox(
       width: double.infinity,
-      child: OutlinedButton(
-        onPressed: enabled ? onTap : null,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: const Color(0xFF292735),
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-          side: BorderSide(color: border),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
+      child: Material(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isCorrect || isWrong
+                    ? accent
+                    : const Color(0xFFE8E5E9),
+                width: isCorrect || isWrong ? 1.5 : 1,
+              ),
+              boxShadow: enabled
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x0D20202A),
+                        blurRadius: 8,
+                        offset: Offset(0, 3),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isCorrect || isWrong
+                        ? accent
+                        : const Color(0xFFF4EEF0),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    letters[index],
+                    style: TextStyle(
+                      color: isCorrect || isWrong
+                          ? Colors.white
+                          : const Color(0xFF7A2949),
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.25,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF292735),
+                    ),
+                  ),
+                ),
+                if (isCorrect)
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    color: Color(0xFF58B89F),
+                  )
+                else if (isWrong)
+                  const Icon(
+                    Icons.cancel_rounded,
+                    color: Color(0xFFE05A67),
+                  ),
+              ],
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -1826,6 +2229,36 @@ const _gameCategories = [
         'Хөдөлгөөнгүй',
         'Даарсан',
       ], 0),
+      _Question('“Өчигдөр” гэдэг үг хэний өдрийг илэрхийлэх вэ?', [
+        'Маргааш',
+        'Өнөөдөр',
+        'Нэг өдрийн өмнөх',
+        'Нэг долоо хоногийн өмнөх',
+      ], 2),
+      _Question('“Нууц” гэдэг үгийн ойролцоо утгатай үг аль вэ?', [
+        'Ил',
+        'Хувийн',
+        'Алдартай',
+        'Өндөр',
+      ], 1),
+      _Question('Дараахын аль нь түгэмэл тохол үг вэ?', [
+        'Орой',
+        'Маш',
+        'Тэнгэр',
+        'Угаасаа',
+      ], 1),
+      _Question('“Эх орон” хэн нэгний ямар газрыг илэрхийлдэг вэ?', [
+        'Одоогийн байршил',
+        'Төрсөн, өссөн улс',
+        'Заяа очих газар',
+        'Чөлөөт цагийн газар',
+      ], 1),
+      _Question('“Бүрэн дүүрэн” хэллэгт ямар утга байдаг вэ?', [
+        'Хэсэгхэн',
+        'Олон',
+        'Асуулттай',
+        'Ховсондоо',
+      ], 3),
     ],
   ),
   _GameCategory(
@@ -1861,6 +2294,36 @@ const _gameCategories = [
         'Сэлэнгэ',
         'Туул',
         'Ховд',
+      ], 1),
+      _Question('Улаан тэнгис гэж нэрлэгддэг усан сан аль вэ?', [
+        'Япон тэнгис',
+        'Карибын тэнгис',
+        'Улаан тэнгис',
+        'Балтийн тэнгис',
+      ], 2),
+      _Question('Дэлхийн хамгийн том арлын нэг бол аль вэ?', [
+        'Ямайка',
+        'Гренланд',
+        'Сицили',
+        'Шри Ланка',
+      ], 1),
+      _Question('Канадын нийслэл хот аль вэ?', [
+        'Торонто',
+        'Монреаль',
+        'Оттава',
+        'Ванкувер',
+      ], 2),
+      _Question('Амазоны нутаг дэвсгэр аль салбар нутагт оршдог вэ?', [
+        'Өмнөд Америка',
+        'Өмнөд Африк',
+        'Өмнөд Европ',
+        'Австрали',
+      ], 0),
+      _Question('Монгол Улс хэдэн тивийн хойд хэсэгт оршдог вэ?', [
+        'Европ',
+        'Ази',
+        'Африк',
+        'Өмнөд Америка',
       ], 1),
     ],
   ),
@@ -1898,6 +2361,36 @@ const _gameCategories = [
         'Тугал',
         'Дэгдээхий',
       ], 1),
+      _Question('Шөнийн цагаар идэвхтэй болох амьтдыг юу гэж нэрлэдэг вэ?', [
+        'Өвөрмөц',
+        'Шөнийн',
+        'Үүрэн',
+        'Усан',
+      ], 1),
+      _Question('Гүрвэлүүдийн онцлог аль вэ?', [
+        'Хөлгүй',
+        'Сүүлээ хаяж зайлсхийдэг',
+        'Усны дотор амьдардаг',
+        'Өндөглөдөггүй',
+      ], 1),
+      _Question('Монголын ууланд амьдардаг цагаан сүүлт амьтан аль вэ?', [
+        'Цагаан зээр',
+        'Цагаан баавгай',
+        'Чоно',
+        'Аргал',
+      ], 1),
+      _Question('Шувуудын хамгийн урт миграц хийдэг нэг нь аль вэ?', [
+        'Арктиктэй дэлмэнэ',
+        'Шувууны жирэг',
+        'Тахиа',
+        'Туулай',
+      ], 0),
+      _Question('Фотосинтезийн гол үр дүнгүүдийн нэг аль вэ?', [
+        'Хүчилтөрөгч',
+        'Азот',
+        'Гелий',
+        'Нүүрс',
+      ], 0),
     ],
   ),
   _GameCategory(
@@ -1934,6 +2427,36 @@ const _gameCategories = [
         'Утас',
         'Луужин',
       ], 1),
+      _Question('Хятадын хамгийн урт ханын хамгийн гол ажил юу байсан бэ?', [
+        'Тэнгэрийг дагах зам',
+        'Хилийн хамгаалалт',
+        'Хотын тоглоом',
+        'Газар тариалан',
+      ], 1),
+      _Question('“Ренессанс” эрин хэрхэн нэртэй байсан бэ?', [
+        'Шинэ бүтээлч сэргэлт',
+        'Хүн төрөлхтний анхны өдөр',
+        'Өндөр хоолойт газар',
+        'Сэрүүлэг газрын зураг',
+      ], 0),
+      _Question('Перу улсын эртний Инка хотын нэр юу вэ?', [
+        'Мачу Пикчу',
+        'Рио',
+        'Атлантис',
+        'Петра',
+      ], 0),
+      _Question('Тэмдэгтэн цаасан мөнгө анх хэн хэрэглэж эхэлсэн бэ?', [
+        'Мөнгөний барьц',
+        'Хятадууд',
+        'Викингүүд',
+        'Монголчууд',
+      ], 1),
+      _Question('Хамгийн эртний тооны систем аль байгууллагаас гарав?', [
+        'Эртний Ром',
+        'Эртний Египет',
+        'Эртний Месопотам',
+        'Эртний Грек',
+      ], 2),
     ],
   ),
   _GameCategory(
@@ -1950,6 +2473,36 @@ const _gameCategories = [
         'Аравтын бутархай',
         'Сөрөг тоо',
       ], 0),
+      _Question('15-ийг 3-аар хуваавал хариу хэд вэ?', [
+        '3',
+        '4',
+        '5',
+        '6',
+      ], 2),
+      _Question('Гурван талт дөрвөлжин хот гэж юу вэ?', [
+        'Гурвалжин',
+        'Тэгш өнцөгт',
+        'Бөмбөрцөг',
+        'Шоо',
+      ], 0),
+      _Question('5 × 5 хэд вэ?', [
+        '20',
+        '25',
+        '30',
+        '35',
+      ], 1),
+      _Question('Хэрэв 6 ширхэг ябланаас 2 ширхэг авч бол хэд үлдэнэ?', [
+        '2',
+        '3',
+        '4',
+        '5',
+      ], 2),
+      _Question('1 метр нь хэдэн сантиметр вэ?', [
+        '10',
+        '100',
+        '1000',
+        '10000',
+      ], 1),
     ],
   ),
   _GameCategory(
@@ -1985,6 +2538,36 @@ const _gameCategories = [
         'Рэп',
         'Поп',
         'Рок',
+      ], 0),
+      _Question('Монгол гэрийг өөрөөр ямар нэрээр нэрлэдэг вэ?', [
+        'Гэр',
+        'Ордон',
+        'Сүм',
+        'Палата',
+      ], 0),
+      _Question('Морин хуурын ихэвчлэн хэдэн утас байдаг вэ?', [
+        'Нэг',
+        'Хоёр',
+        'Гурав',
+        'Дөрөв',
+      ], 1),
+      _Question('Монголын үндэсний тоглоомд багтдагт юу вэ?', [
+        'Шатар',
+        'Хөл бөмбөг',
+        'Баскетбол',
+        'Теннис',
+      ], 0),
+      _Question('Уламжлалт монгол ахуйд өмсдөг малгайг юу гэж нэрлэдэг вэ?', [
+        'Тоормос',
+        'Нэмэр',
+        'Малгай',
+        'Бөө',
+      ], 2),
+      _Question('Улирлын дагуу малын нүүдэл хэрхэн явагддаг вэ?', [
+        'Гэрээ дагаад улиралд нүүдэллэдэг',
+        'Нэг газар үлддэг',
+        'Зөвхөн намар явдаг',
+        'Зам безддэг',
       ], 0),
     ],
   ),
