@@ -29,7 +29,7 @@ class PhoneFrame extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.ltr,
       child: ColoredBox(
-        color: const Color(0xFFE9EBEF),
+        color: const Color(0xFFE9E4E6),
         child: Center(
           child: Transform.scale(
             scale: scale,

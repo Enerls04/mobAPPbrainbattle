@@ -4,6 +4,8 @@
 // Өөрчлөлт харагдахгүй бол VS Code-ийн дээд талын ногоон ⟳ (Hot Restart) товч, эсвэл ⇧⌘F5.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'phone_frame.dart';
 
@@ -24,7 +26,7 @@ class MyApp extends StatelessWidget {
       title: 'Brain Battle',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF7454E9),
+        colorSchemeSeed: const Color(0xFF7A2949),
         useMaterial3: true,
       ),
       home: const HomePage(),
@@ -40,6 +42,14 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  static const _accountNameKey = 'brain_battle_account_name';
+  static const _accountEmailKey = 'brain_battle_account_email';
+  static const _accountPasswordKey = 'brain_battle_account_password';
+  static const _signedInKey = 'brain_battle_signed_in';
+  static const _todayScoreKey = 'brain_battle_today_score';
+  static const _todayScoreDateKey = 'brain_battle_today_score_date';
+  static const _friendNamesKey = 'brain_battle_friend_names';
+
   final _registrationFormKey = GlobalKey<FormState>();
   final _signInFormKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -61,10 +71,237 @@ class _HomePageState extends State<HomePage> {
   int _playerOneScore = 0;
   int _playerTwoScore = 0;
   int _activePlayer = 1;
+  int _todayScore = 0;
+  List<String> _friendNames = [];
+  bool _gameScoreRecorded = false;
   bool? _lastAnswerCorrect;
   int? _selectedAnswerIndex;
   int _lastPointsAwarded = 0;
   DateTime? _questionStartedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedAccount();
+  }
+
+  Future<void> _loadSavedAccount() async {
+    final preferences = await SharedPreferences.getInstance();
+    final name = preferences.getString(_accountNameKey);
+    final email = preferences.getString(_accountEmailKey);
+    final password = preferences.getString(_accountPasswordKey);
+    final today = _dateStamp(DateTime.now());
+    if (preferences.getString(_todayScoreDateKey) != today) {
+      await preferences.setString(_todayScoreDateKey, today);
+      await preferences.setInt(_todayScoreKey, 0);
+    }
+    final todayScore = preferences.getInt(_todayScoreKey) ?? 0;
+    final friendNames = preferences.getStringList(_friendNamesKey) ?? [];
+
+    if (!mounted) return;
+    setState(() {
+      _name = name ?? '';
+      _email = email ?? '';
+      _accountPassword = password ?? '';
+      _registered = name != null && email != null && password != null;
+      _isSignIn = false;
+      _todayScore = todayScore;
+      _friendNames = friendNames;
+      if (_registered) {
+        _nameController.text = _name;
+        _emailController.text = _email;
+      }
+    });
+  }
+
+  Future<void> _saveAccount({required bool signedIn}) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_accountNameKey, _name);
+    await preferences.setString(_accountEmailKey, _email);
+    await preferences.setString(_accountPasswordKey, _accountPassword);
+    await preferences.setBool(_signedInKey, signedIn);
+  }
+
+  static String _dateStamp(DateTime date) =>
+      '${date.year}-${date.month}-${date.day}';
+
+  int _friendScore(String name) {
+    for (final friend in _demoFriends) {
+      if (friend.name == name) return friend.todayScore;
+    }
+    return 0;
+  }
+
+  int get _myRank =>
+      1 + _friendNames.where((name) => _friendScore(name) > _todayScore).length;
+
+  Future<void> _recordTodayScore(int score) async {
+    if (score <= 0) return;
+    final preferences = await SharedPreferences.getInstance();
+    final today = _dateStamp(DateTime.now());
+    final currentScore = preferences.getString(_todayScoreDateKey) == today
+        ? preferences.getInt(_todayScoreKey) ?? 0
+        : 0;
+    final updatedScore = currentScore + score;
+    await preferences.setString(_todayScoreDateKey, today);
+    await preferences.setInt(_todayScoreKey, updatedScore);
+    if (!mounted) return;
+    setState(() => _todayScore = updatedScore);
+  }
+
+  void _showLeaderboard() {
+    final entries = <_ScoreEntry>[
+      _ScoreEntry(name: _name, todayScore: _todayScore, isCurrentUser: true),
+      for (final name in _friendNames)
+        _ScoreEntry(name: name, todayScore: _friendScore(name)),
+    ]..sort((a, b) => b.todayScore.compareTo(a.todayScore));
+
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Өнөөдрийн зэрэглэл'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Энэ төхөөрөмжид хадгалсан demo оноонууд.',
+                style: TextStyle(color: Color(0xFF786D72), fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: entries.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final entry = entries[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: entry.isCurrentUser
+                            ? const Color(0xFF7A2949)
+                            : const Color(0xFFF1E8EC),
+                        foregroundColor: entry.isCurrentUser
+                            ? Colors.white
+                            : const Color(0xFF7A2949),
+                        child: Text('${index + 1}'),
+                      ),
+                      title: Text(
+                        entry.isCurrentUser ? '${entry.name} (Та)' : entry.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Text(
+                        '${entry.todayScore} оноо',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Хаах'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddFriendDialog() {
+    final availableFriends = _demoFriends
+        .where((friend) => !_friendNames.contains(friend.name))
+        .toList();
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Найз нэмэх'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Demo найзуудаа нэмээд оноогоор өрсөлдөөрэй.',
+                  style: TextStyle(color: Color(0xFF786D72), fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                if (availableFriends.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('Нэмж болох найз үлдсэнгүй.'),
+                  ),
+                for (final friend in availableFriends)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(friend.name),
+                    subtitle: Text('Өнөөдөр ${friend.todayScore} оноо'),
+                    trailing: IconButton(
+                      tooltip: 'Найз нэмэх',
+                      onPressed: () async {
+                        await _addDemoFriend(friend);
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                      },
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Хаах'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addDemoFriend(_DemoFriend friend) async {
+    if (_friendNames.contains(friend.name)) return;
+    final updatedNames = [..._friendNames, friend.name];
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList(_friendNamesKey, updatedNames);
+    if (!mounted) return;
+    setState(() => _friendNames = updatedNames);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${friend.name}-г найзууддаа нэмлээ.')),
+    );
+  }
+
+  Future<void> _copyInvite() async {
+    var code = 0;
+    for (final unit in _email.toLowerCase().codeUnits) {
+      code = (code * 31 + unit) & 0x7fffffff;
+    }
+    final inviteCode = 'BB${code.toRadixString(36).toUpperCase()}';
+    await Clipboard.setData(
+      ClipboardData(
+        text: 'Brain Battle-д хамт тоглоё! Миний урилгын код: $inviteCode',
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Урилгын текст хууллаа. Демо хувилбар тул оноо синк хийхгүй.',
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -87,6 +324,7 @@ class _HomePageState extends State<HomePage> {
       _confirmPasswordController.clear();
       _registered = true;
     });
+    _saveAccount(signedIn: true);
   }
 
   void _signIn() {
@@ -95,7 +333,7 @@ class _HomePageState extends State<HomePage> {
     final email = _emailController.text.trim();
     if (email.toLowerCase() != _email.toLowerCase() ||
         _passwordController.text != _accountPassword) {
-      setState(() => _authError = 'Email or password is incorrect.');
+      setState(() => _authError = 'Имэйл эсвэл нууц үг буруу байна.');
       return;
     }
     setState(() {
@@ -103,6 +341,7 @@ class _HomePageState extends State<HomePage> {
       _passwordController.clear();
       _registered = true;
     });
+    _saveAccount(signedIn: true);
   }
 
   void _showSignIn() {
@@ -127,19 +366,20 @@ class _HomePageState extends State<HomePage> {
 
   void _signOut() {
     setState(() {
-      _registered = false;
-      _isSignIn = true;
+      _registered = true;
+      _isSignIn = false;
       _authError = null;
       _passwordController.clear();
       _confirmPasswordController.clear();
       _emailController.text = _email;
     });
+    _saveAccount(signedIn: true);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
+      backgroundColor: const Color(0xFFFAF7F8),
       body: SafeArea(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 400),
@@ -177,65 +417,65 @@ class _HomePageState extends State<HomePage> {
             const _CuteBrainLogo(size: 58),
             const SizedBox(height: 30),
             const Text(
-              'Create account',
+              'Бүртгэл үүсгэх',
               style: TextStyle(
                 fontSize: 34,
                 height: 1.1,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF20202A),
+                color: Color(0xFF2D2025),
               ),
             ),
             const SizedBox(height: 8),
             const Text(
-              'Join Brain Battle and start improving your mind.',
+              'Brain Battle-д нэгдэж, мэдлэгээ сонирхолтой асуултуудаар сориорой.',
               style: TextStyle(
                 fontSize: 16,
                 height: 1.5,
-                color: Color(0xFF777887),
+                color: Color(0xFF786D72),
               ),
             ),
             const SizedBox(height: 32),
             _buildField(
               controller: _nameController,
-              label: 'Full name',
-              hint: 'Enter your name',
+              label: 'Бүтэн нэр',
+              hint: 'Нэрээ оруулна уу',
               icon: Icons.person_outline_rounded,
               textInputAction: TextInputAction.next,
               validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Please enter your name'
+                  ? 'Нэрээ оруулна уу'
                   : null,
             ),
             const SizedBox(height: 16),
             _buildField(
               controller: _emailController,
-              label: 'Email address',
+              label: 'Имэйл хаяг',
               hint: 'you@example.com',
               icon: Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
               validator: (value) {
                 final email = value?.trim() ?? '';
-                if (email.isEmpty) return 'Please enter your email';
+                if (email.isEmpty) return 'Имэйлээ оруулна уу';
                 if (!email.contains('@') || !email.contains('.'))
-                  return 'Enter a valid email';
+                  return 'Зөв имэйл оруулна уу';
                 return null;
               },
             ),
             const SizedBox(height: 16),
             _buildField(
               controller: _passwordController,
-              label: 'Password',
-              hint: 'At least 6 characters',
+              label: 'Нууц үг',
+              hint: '6-аас дээш тэмдэгт',
               icon: Icons.lock_outline_rounded,
               obscureText: _obscurePassword,
               textInputAction: TextInputAction.next,
               onChanged: (_) => setState(() {}),
               validator: (value) {
                 if (value == null || value.isEmpty) {
-                  return 'Please enter a password';
+                  return 'Нууц үгээ оруулна уу';
                 }
                 if (value.length < 6) {
-                  return 'Use at least 6 characters';
+                  return '6-аас дээш тэмдэгт ашиглана уу';
                 }
                 return null;
               },
@@ -255,18 +495,18 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 16),
             _buildField(
               controller: _confirmPasswordController,
-              label: 'Confirm password',
-              hint: 'Re-enter your password',
+              label: 'Нууц үгээ баталгаажуулах',
+              hint: 'Нууц үгээ дахин бичнэ үү',
               icon: Icons.lock_reset_rounded,
               obscureText: _obscureConfirmPassword,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _register(),
               validator: (value) {
                 if (value == null || value.isEmpty) {
-                  return 'Please confirm your password';
+                  return 'Нууц үгээ дахин батална уу';
                 }
                 if (value != _passwordController.text) {
-                  return 'Passwords do not match';
+                  return 'Нууц үг таарахгүй байна';
                 }
                 return null;
               },
@@ -289,7 +529,7 @@ class _HomePageState extends State<HomePage> {
               child: ElevatedButton(
                 onPressed: _register,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7454E9),
+                  backgroundColor: const Color(0xFF7A2949),
                   foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
@@ -300,7 +540,7 @@ class _HomePageState extends State<HomePage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      'Create account',
+                      'Бүртгэл үүсгэх',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -318,8 +558,8 @@ class _HomePageState extends State<HomePage> {
                 alignment: WrapAlignment.center,
                 children: [
                   const Text(
-                    'Already have an account? ',
-                    style: TextStyle(color: Color(0xFF777887), fontSize: 14),
+                    'Бүртгэлтэй юу? ',
+                    style: TextStyle(color: Color(0xFF786D72), fontSize: 14),
                   ),
                   TextButton(
                     onPressed: _showSignIn,
@@ -329,9 +569,9 @@ class _HomePageState extends State<HomePage> {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     child: const Text(
-                      'Sign in',
+                      'Нэвтрэх',
                       style: TextStyle(
-                        color: Color(0xFF7454E9),
+                        color: Color(0xFF7A2949),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -357,36 +597,36 @@ class _HomePageState extends State<HomePage> {
             const _CuteBrainLogo(size: 58),
             const SizedBox(height: 30),
             const Text(
-              'Welcome back',
+              'Дахин тавтай морил',
               style: TextStyle(
                 fontSize: 34,
                 height: 1.1,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF20202A),
+                color: Color(0xFF2D2025),
               ),
             ),
             const SizedBox(height: 8),
             const Text(
-              'Sign in to continue your Brain Battle.',
+              'Brain Battle-г үргэлжлүүлж нэвтэрнэ үү.',
               style: TextStyle(
                 fontSize: 16,
                 height: 1.5,
-                color: Color(0xFF777887),
+                color: Color(0xFF786D72),
               ),
             ),
             const SizedBox(height: 32),
             _buildField(
               controller: _emailController,
-              label: 'Email address',
+              label: 'Имэйл хаяг',
               hint: 'you@example.com',
               icon: Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
               validator: (value) {
                 final email = value?.trim() ?? '';
-                if (email.isEmpty) return 'Please enter your email';
+                if (email.isEmpty) return 'Имэйлээ оруулна уу';
                 if (!email.contains('@') || !email.contains('.')) {
-                  return 'Enter a valid email';
+                  return 'Зөв имэйл оруулна уу';
                 }
                 return null;
               },
@@ -394,14 +634,14 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 16),
             _buildField(
               controller: _passwordController,
-              label: 'Password',
-              hint: 'Enter your password',
+              label: 'Нууц үг',
+              hint: 'Нууц үгээ оруулна уу',
               icon: Icons.lock_outline_rounded,
               obscureText: _obscurePassword,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _signIn(),
               validator: (value) => value == null || value.isEmpty
-                  ? 'Please enter your password'
+                  ? 'Нууц үгээ оруулна уу'
                   : null,
               suffix: IconButton(
                 onPressed: () =>
@@ -431,7 +671,7 @@ class _HomePageState extends State<HomePage> {
               child: ElevatedButton(
                 onPressed: _signIn,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7454E9),
+                  backgroundColor: const Color(0xFF7A2949),
                   foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
@@ -442,7 +682,7 @@ class _HomePageState extends State<HomePage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      'Sign in',
+                      'Нэвтрэх',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -460,8 +700,8 @@ class _HomePageState extends State<HomePage> {
                 alignment: WrapAlignment.center,
                 children: [
                   const Text(
-                    'New to Brain Battle? ',
-                    style: TextStyle(color: Color(0xFF777887), fontSize: 14),
+                    'Шинэ хэрэглэгч үү? ',
+                    style: TextStyle(color: Color(0xFF786D72), fontSize: 14),
                   ),
                   TextButton(
                     onPressed: _showRegistration,
@@ -471,9 +711,9 @@ class _HomePageState extends State<HomePage> {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     child: const Text(
-                      'Create account',
+                      'Бүртгэл үүсгэх',
                       style: TextStyle(
-                        color: Color(0xFF7454E9),
+                        color: Color(0xFF7A2949),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -483,7 +723,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 22),
             const Text(
-              'Demo account sign-in is available after creating an account in this session.',
+              'Энэ аппыг бүртгэлийн дараа шууд ашиглана.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Color(0xFF999BA8)),
             ),
@@ -514,7 +754,7 @@ class _HomePageState extends State<HomePage> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF34343F),
+            color: Color(0xFF44343A),
           ),
         ),
         const SizedBox(height: 8),
@@ -526,7 +766,7 @@ class _HomePageState extends State<HomePage> {
           validator: validator,
           onChanged: onChanged,
           onFieldSubmitted: onFieldSubmitted,
-          style: const TextStyle(fontSize: 16, color: Color(0xFF20202A)),
+          style: const TextStyle(fontSize: 16, color: Color(0xFF2D2025)),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: const TextStyle(color: Color(0xFFADB0BC)),
@@ -549,7 +789,7 @@ class _HomePageState extends State<HomePage> {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: const BorderSide(
-                color: Color(0xFF7454E9),
+                color: Color(0xFF7A2949),
                 width: 1.5,
               ),
             ),
@@ -570,7 +810,7 @@ class _HomePageState extends State<HomePage> {
       padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFF8F7FF), Color(0xFFF1F3FF)],
+          colors: [Color(0xFFFDF9FA), Color(0xFFF6EFF3)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -592,16 +832,16 @@ class _HomePageState extends State<HomePage> {
                         fontSize: 15,
                         letterSpacing: 1.4,
                         fontWeight: FontWeight.w900,
-                        color: Color(0xFF7454E9),
+                        color: Color(0xFF7A2949),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Hey, $_name 👋',
+                      'Сайн уу, $_name 👋',
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF20202A),
+                        color: Color(0xFF2D2025),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -611,19 +851,19 @@ class _HomePageState extends State<HomePage> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11,
-                        color: Color(0xFF777887),
+                        color: Color(0xFF786D72),
                       ),
                     ),
                   ],
                 ),
               ),
               IconButton(
-                tooltip: 'Sign out',
+                tooltip: 'Гарах',
                 onPressed: _signOut,
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF6F5CD7),
-                  side: const BorderSide(color: Color(0xFFE9E8F3)),
+                  foregroundColor: const Color(0xFF63213F),
+                  side: const BorderSide(color: Color(0xFFE9DFE4)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(15),
                   ),
@@ -640,9 +880,9 @@ class _HomePageState extends State<HomePage> {
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [
-                  Color(0xFF7454E9),
-                  Color(0xFF9B72F2),
-                  Color(0xFFB296FF),
+                  Color(0xFF5D1F42),
+                  Color(0xFF842E58),
+                  Color(0xFFB05A7D),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -650,76 +890,100 @@ class _HomePageState extends State<HomePage> {
               borderRadius: BorderRadius.circular(24),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x287454E9),
+                  color: Color(0x287A2949),
                   blurRadius: 22,
                   offset: Offset(0, 10),
                 ),
               ],
             ),
-            child: Row(
+            child: Column(
               children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'DAILY CHALLENGE',
-                        style: TextStyle(
-                          color: Color(0xFFE9E3FF),
-                          fontSize: 11,
-                          letterSpacing: 1.1,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      SizedBox(height: 7),
-                      Text(
-                        'Brain Boost',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      SizedBox(height: 13),
-                      Row(
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: LinearProgressIndicator(
-                              value: 0.65,
-                              minHeight: 7,
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(10),
-                              ),
-                              color: Colors.white,
-                              backgroundColor: Color(0x55FFFFFF),
+                          const Text(
+                            'ӨНӨӨДРИЙН ОНОО',
+                            style: TextStyle(
+                              color: Color(0xFFF7EAF0),
+                              fontSize: 11,
+                              letterSpacing: 1.1,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
-                          SizedBox(width: 10),
+                          const SizedBox(height: 7),
                           Text(
-                            '65%',
-                            style: TextStyle(
+                            '$_todayScore оноо',
+                            style: const TextStyle(
                               color: Colors.white,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 25,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Найзуудын дундах байр: #$_myRank',
+                            style: const TextStyle(
+                              color: Color(0xFFF7EAF0),
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: const BoxDecoration(
+                        color: Color(0x32FFFFFF),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.emoji_events_rounded,
+                        color: Color(0xFFFFD267),
+                        size: 38,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: const BoxDecoration(
-                    color: Color(0x32FFFFFF),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.emoji_events_rounded,
-                    color: Color(0xFFFFD267),
-                    size: 42,
-                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: _showLeaderboard,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                        icon: const Icon(Icons.leaderboard_rounded, size: 18),
+                        label: const Text('Зэрэглэл'),
+                      ),
+                    ),
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: _showAddFriendDialog,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                        icon: const Icon(
+                          Icons.person_add_alt_1_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Найз нэмэх'),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Урилга хуулах',
+                      onPressed: _copyInvite,
+                      color: Colors.white,
+                      icon: const Icon(Icons.ios_share_rounded),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -729,8 +993,8 @@ class _HomePageState extends State<HomePage> {
             children: [
               Expanded(
                 child: _ModeButton(
-                  label: 'Play with friends',
-                  subtitle: 'Pass & play',
+                  label: 'Өрсөлдөх',
+                  subtitle: 'Найзтайгаа, оноогоор',
                   icon: Icons.people_alt_rounded,
                   selected: _gameMode == 'Friends',
                   onTap: () => setState(
@@ -742,13 +1006,11 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(width: 10),
               Expanded(
                 child: _ModeButton(
-                  label: 'Battle',
-                  subtitle: 'Quiz challenge',
+                  label: 'Ганцаараа тоглох',
+                  subtitle: 'Өөрийн оноогоо ахиулах',
                   icon: Icons.sports_martial_arts_rounded,
-                  selected: _gameMode == 'Battle',
-                  onTap: () => setState(
-                    () => _gameMode = _gameMode == 'Battle' ? 'Solo' : 'Battle',
-                  ),
+                  selected: _gameMode != 'Friends',
+                  onTap: () => setState(() => _gameMode = 'Solo'),
                 ),
               ),
             ],
@@ -758,19 +1020,19 @@ class _HomePageState extends State<HomePage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Today\'s games',
+                'Өнөөдрийн тоглоомууд',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w900,
-                  color: Color(0xFF20202A),
+                  color: Color(0xFF2D2025),
                 ),
               ),
               Text(
-                'View all',
+                'Бүгд',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF7454E9),
+                  color: Color(0xFF7A2949),
                 ),
               ),
             ],
@@ -784,32 +1046,46 @@ class _HomePageState extends State<HomePage> {
               childAspectRatio: 1.12,
               children: [
                 _GameCard(
-                  title: 'Word Rush',
-                  subtitle: 'Vocabulary',
+                  title: 'Үгийн сорил',
+                  subtitle: 'Хэлний мэдлэг',
                   icon: Icons.menu_book_rounded,
                   color: Color(0xFFFFA66A),
                   onTap: () => _startGame(_gameCategories[0]),
                 ),
                 _GameCard(
-                  title: 'Geography',
-                  subtitle: 'Places & maps',
+                  title: 'Газарзүй',
+                  subtitle: 'Газрын зураг',
                   icon: Icons.public_rounded,
                   color: Color(0xFF66C4C1),
                   onTap: () => _startGame(_gameCategories[1]),
                 ),
                 _GameCard(
-                  title: 'Nature',
-                  subtitle: 'Wild world',
+                  title: 'Байгаль',
+                  subtitle: 'Амьтан ба ургамал',
                   icon: Icons.eco_rounded,
                   color: Color(0xFF58B89F),
                   onTap: () => _startGame(_gameCategories[2]),
                 ),
                 _GameCard(
-                  title: 'History',
-                  subtitle: 'Past & people',
+                  title: 'Түүх',
+                  subtitle: 'Түүхэн хүмүүс',
                   icon: Icons.account_balance_rounded,
                   color: Color(0xFFEFA0B6),
                   onTap: () => _startGame(_gameCategories[3]),
+                ),
+                _GameCard(
+                  title: 'Математик',
+                  subtitle: 'Тооны чадвар',
+                  icon: Icons.calculate_rounded,
+                  color: Color(0xFF9B7ED7),
+                  onTap: () => _startGame(_gameCategories[4]),
+                ),
+                _GameCard(
+                  title: 'Монгол соёл',
+                  subtitle: 'Монголын мэдлэг',
+                  icon: Icons.temple_buddhist_rounded,
+                  color: Color(0xFFD68A8A),
+                  onTap: () => _startGame(_gameCategories[5]),
                 ),
               ],
             ),
@@ -826,6 +1102,7 @@ class _HomePageState extends State<HomePage> {
       _playerOneScore = 0;
       _playerTwoScore = 0;
       _activePlayer = 1;
+      _gameScoreRecorded = false;
       _lastAnswerCorrect = null;
       _selectedAnswerIndex = null;
       _lastPointsAwarded = 0;
@@ -854,19 +1131,27 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _nextQuestion() {
+    final isFinalTurn =
+        _questionIndex == _activeGame!.questions.length - 1 &&
+        (_gameMode != 'Friends' || _activePlayer == 2);
     setState(() {
       _lastAnswerCorrect = null;
       _selectedAnswerIndex = null;
       _lastPointsAwarded = 0;
-      _questionIndex++;
-      if (_gameMode == 'Friends' &&
-          _questionIndex < _activeGame!.questions.length) {
-        _activePlayer = _activePlayer == 1 ? 2 : 1;
+      if (_gameMode == 'Friends' && _activePlayer == 1) {
+        _activePlayer = 2;
+      } else {
+        if (_gameMode == 'Friends') _activePlayer = 1;
+        _questionIndex++;
       }
       if (_questionIndex < _activeGame!.questions.length) {
         _questionStartedAt = DateTime.now();
       }
     });
+    if (isFinalTurn && !_gameScoreRecorded) {
+      _gameScoreRecorded = true;
+      _recordTodayScore(_playerOneScore);
+    }
   }
 
   Widget _buildGameScreen() {
@@ -879,7 +1164,7 @@ class _HomePageState extends State<HomePage> {
       padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFF8F7FF), Color(0xFFF1F3FF)],
+          colors: [Color(0xFFFDF9FA), Color(0xFFF6EFF3)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -901,11 +1186,11 @@ class _HomePageState extends State<HomePage> {
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
-                    color: Color(0xFF20202A),
+                    color: Color(0xFF2D2025),
                   ),
                 ),
               ),
-              _ModeTag(label: _gameMode),
+              _ModeTag(label: _gameMode == 'Friends' ? 'Өрсөлдөөн' : 'Ганцаар'),
             ],
           ),
           const SizedBox(height: 16),
@@ -915,8 +1200,8 @@ class _HomePageState extends State<HomePage> {
               child: LinearProgressIndicator(
                 value: (_questionIndex + 1) / game.questions.length,
                 minHeight: 7,
-                color: const Color(0xFF7454E9),
-                backgroundColor: const Color(0xFFE5E1F7),
+                color: const Color(0xFF7A2949),
+                backgroundColor: const Color(0xFFEDE2E7),
               ),
             ),
           const SizedBox(height: 10),
@@ -925,118 +1210,139 @@ class _HomePageState extends State<HomePage> {
             children: [
               Text(
                 finished
-                    ? 'Challenge complete'
-                    : 'Question ${_questionIndex + 1} of ${game.questions.length}',
+                    ? 'Тоглоом дууслаа'
+                    : 'Асуулт ${_questionIndex + 1}/${game.questions.length}',
                 style: const TextStyle(
-                  color: Color(0xFF777887),
+                  color: Color(0xFF786D72),
                   fontWeight: FontWeight.w600,
                 ),
               ),
               _ModeTag(
                 label: _gameMode == 'Friends'
-                    ? 'P1: $_playerOneScore · P2: $_playerTwoScore'
-                    : 'Score: $_playerOneScore',
+                    ? '1-р: $_playerOneScore · 2-р: $_playerTwoScore'
+                    : 'Оноо: $_playerOneScore',
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          if (finished)
-            Expanded(child: Center(child: _buildResultCard()))
-          else ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1020202A),
-                    blurRadius: 18,
-                    offset: Offset(0, 7),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(game.emoji, style: const TextStyle(fontSize: 30)),
-                  const SizedBox(height: 12),
-                  Text(
-                    question!.prompt,
-                    style: const TextStyle(
-                      fontSize: 21,
-                      height: 1.3,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF20202A),
+          const SizedBox(height: 12),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: finished
+                  ? Center(child: _buildResultCard())
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_gameMode == 'Friends') ...[
+                          _ModeTag(label: '$_activePlayer-р тоглогчийн ээлж'),
+                          const SizedBox(height: 12),
+                        ],
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(22),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(24),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x1020202A),
+                                blurRadius: 18,
+                                offset: Offset(0, 7),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                game.emoji,
+                                style: const TextStyle(fontSize: 30),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                question!.prompt,
+                                style: const TextStyle(
+                                  fontSize: 21,
+                                  height: 1.3,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF2D2025),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Хурдан хариулж илүү оноо аваарай: 5 секундэд 30, 10 секундэд 20, түүнээс удаан бол 10 оноо.',
+                                style: TextStyle(
+                                  color: Color(0xFF786D72),
+                                  fontSize: 12,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        ...List.generate(question.options.length, (index) {
+                          final correctAnswer = index == question.answerIndex;
+                          final wrongAnswer =
+                              _lastAnswerCorrect == false &&
+                              index == _selectedAnswerIndex;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _AnswerButton(
+                              label: question.options[index],
+                              enabled: _lastAnswerCorrect == null,
+                              isCorrect:
+                                  _lastAnswerCorrect != null && correctAnswer,
+                              isWrong: wrongAnswer,
+                              onTap: () => _answerQuestion(index),
+                            ),
+                          );
+                        }),
+                        if (_lastAnswerCorrect != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            _lastAnswerCorrect!
+                                ? 'Зөв! +$_lastPointsAwarded оноо'
+                                : 'Буруу. Зөв хариулт: ${question.options[question.answerIndex]}.',
+                            style: TextStyle(
+                              color: _lastAnswerCorrect!
+                                  ? const Color(0xFF328C72)
+                                  : const Color(0xFFD95765),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 54,
+                            child: ElevatedButton(
+                              onPressed: _nextQuestion,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF7A2949),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: Text(
+                                _gameMode == 'Friends' && _activePlayer == 1
+                                    ? '2-р тоглогчид ээлж өгөх'
+                                    : _questionIndex ==
+                                          game.questions.length - 1
+                                    ? 'Үр дүн харах'
+                                    : 'Дараагийн асуулт',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Fast answers earn more: under 5 sec = 30 · under 10 sec = 20 · otherwise 10',
-                    style: TextStyle(
-                      color: Color(0xFF777887),
-                      fontSize: 12,
-                      height: 1.35,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
             ),
-            const SizedBox(height: 16),
-            ...List.generate(question.options.length, (index) {
-              final correctAnswer = index == question.answerIndex;
-              final wrongAnswer =
-                  _lastAnswerCorrect == false && index == _selectedAnswerIndex;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _AnswerButton(
-                  label: question.options[index],
-                  enabled: _lastAnswerCorrect == null,
-                  isCorrect: _lastAnswerCorrect != null && correctAnswer,
-                  isWrong: wrongAnswer,
-                  onTap: () => _answerQuestion(index),
-                ),
-              );
-            }),
-            if (_lastAnswerCorrect != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                _lastAnswerCorrect!
-                    ? 'Correct! +$_lastPointsAwarded points'
-                    : 'Not quite — the answer is ${question.options[question.answerIndex]}.',
-                style: TextStyle(
-                  color: _lastAnswerCorrect!
-                      ? const Color(0xFF328C72)
-                      : const Color(0xFFD95765),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: _nextQuestion,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7454E9),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: Text(
-                    _questionIndex == game.questions.length - 1
-                        ? 'See results'
-                        : 'Next question',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-            ] else
-              const Spacer(),
-          ],
+          ),
         ],
       ),
     );
@@ -1045,11 +1351,11 @@ class _HomePageState extends State<HomePage> {
   Widget _buildResultCard() {
     final result = _gameMode == 'Friends'
         ? _playerOneScore == _playerTwoScore
-              ? "It's a tie!"
+              ? 'Тэнцлээ!'
               : _playerOneScore > _playerTwoScore
-              ? 'Player 1 wins!'
-              : 'Player 2 wins!'
-        : 'You scored $_playerOneScore points!';
+              ? '1-р тоглогч яллаа!'
+              : '2-р тоглогч яллаа!'
+        : 'Та $_playerOneScore оноо авлаа!';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
@@ -1072,15 +1378,15 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w900,
-              color: Color(0xFF20202A),
+              color: Color(0xFF2D2025),
             ),
           ),
           if (_gameMode == 'Friends') ...[
             const SizedBox(height: 12),
             Text(
-              'Player 1: $_playerOneScore pts   •   Player 2: $_playerTwoScore pts',
+              '1-р тоглогч: $_playerOneScore оноо   •   2-р тоглогч: $_playerTwoScore оноо',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFF777887)),
+              style: const TextStyle(color: Color(0xFF786D72)),
             ),
           ],
           const SizedBox(height: 24),
@@ -1089,11 +1395,11 @@ class _HomePageState extends State<HomePage> {
             child: ElevatedButton(
               onPressed: () => setState(() => _activeGame = null),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF7454E9),
+                backgroundColor: const Color(0xFF7A2949),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 15),
               ),
-              child: const Text('Back to games'),
+              child: const Text('Тоглоомууд руу буцах'),
             ),
           ),
         ],
@@ -1114,14 +1420,14 @@ class _CuteBrainLogo extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF9B72F2), Color(0xFF7454E9), Color(0xFF6448D8)],
+          colors: [Color(0xFFB05A7D), Color(0xFF842E58), Color(0xFF5D1F42)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(size * 0.34),
         boxShadow: [
           BoxShadow(
-            color: const Color(0x407454E9),
+            color: const Color(0x407A2949),
             blurRadius: size * 0.3,
             offset: Offset(0, size * 0.12),
           ),
@@ -1176,7 +1482,7 @@ class _PasswordStrength extends StatelessWidget {
         : password.isEmpty
         ? 0
         : 1;
-    const labels = ['No password', 'Weak', 'Good', 'Strong'];
+    const labels = ['Нууц үггүй', 'Сул', 'Сайн', 'Хүчтэй'];
     const colors = [
       Color(0xFFE8E9F0),
       Color(0xFFE05A67),
@@ -1274,14 +1580,14 @@ class _GameCard extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF20202A),
+                      color: Color(0xFF2D2025),
                     ),
                   ),
                   Text(
                     subtitle,
                     style: const TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF777887),
+                      color: Color(0xFF786D72),
                     ),
                   ),
                 ],
@@ -1312,7 +1618,7 @@ class _ModeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFF7454E9) : Colors.white,
+      color: selected ? const Color(0xFF7A2949) : Colors.white,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -1323,7 +1629,7 @@ class _ModeButton extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: selected ? Colors.white : const Color(0xFF7454E9),
+                color: selected ? Colors.white : const Color(0xFF7A2949),
                 size: 22,
               ),
               const SizedBox(width: 8),
@@ -1351,7 +1657,7 @@ class _ModeButton extends StatelessWidget {
                       style: TextStyle(
                         color: selected
                             ? Colors.white70
-                            : const Color(0xFF777887),
+                            : const Color(0xFF786D72),
                         fontSize: 10,
                       ),
                     ),
@@ -1375,13 +1681,13 @@ class _ModeTag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
     decoration: BoxDecoration(
-      color: const Color(0xFFECE8FF),
+      color: const Color(0xFFF1E8EC),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Text(
       label,
       style: const TextStyle(
-        color: Color(0xFF7454E9),
+        color: Color(0xFF7A2949),
         fontSize: 11,
         fontWeight: FontWeight.w800,
       ),
@@ -1439,6 +1745,32 @@ class _AnswerButton extends StatelessWidget {
   }
 }
 
+class _DemoFriend {
+  const _DemoFriend({required this.name, required this.todayScore});
+
+  final String name;
+  final int todayScore;
+}
+
+class _ScoreEntry {
+  const _ScoreEntry({
+    required this.name,
+    required this.todayScore,
+    this.isCurrentUser = false,
+  });
+
+  final String name;
+  final int todayScore;
+  final bool isCurrentUser;
+}
+
+const _demoFriends = [
+  _DemoFriend(name: 'Болд', todayScore: 240),
+  _DemoFriend(name: 'Саруул', todayScore: 180),
+  _DemoFriend(name: 'Номин', todayScore: 120),
+  _DemoFriend(name: 'Тэмүүлэн', todayScore: 60),
+];
+
 class _Question {
   const _Question(this.prompt, this.options, this.answerIndex);
 
@@ -1461,147 +1793,199 @@ class _GameCategory {
 
 const _gameCategories = [
   _GameCategory(
-    title: 'Word Rush',
+    title: 'Үгийн сорил',
     emoji: '📚',
     questions: [
-      _Question('What does “brave” mean?', [
-        'Courageous',
-        'Sleepy',
-        'Tiny',
-        'Angry',
-      ], 0),
-      _Question('Which word means the opposite of “ancient”?', [
-        'Old',
-        'Modern',
-        'Historic',
-        'Famous',
+      _Question('“Зоригтой” гэдэг үг ямар утгатай вэ?', [
+        'Аймхай',
+        'Зүрхтэй, эрэлхэг',
+        'Идэвхгүй',
+        'Ууртай',
       ], 1),
-      _Question('What is a synonym for “rapid”?', [
-        'Slow',
-        'Quiet',
-        'Quick',
-        'Soft',
+      _Question('“Хуучин” гэдэг үгийн эсрэг утга аль вэ?', [
+        'Эртний',
+        'Шинэ',
+        'Уламжлалт',
+        'Ховор',
+      ], 1),
+      _Question('“Хурдан” гэдэг үгийн ойролцоо утга аль вэ?', [
+        'Удаан',
+        'Чимээгүй',
+        'Түргэн',
+        'Зөөлөн',
       ], 2),
-      _Question('Which one is a fruit?', [
-        'Carrot',
-        'Potato',
-        'Apple',
-        'Celery',
+      _Question('Дараахын аль нь жимс вэ?', [
+        'Лууван',
+        'Төмс',
+        'Алим',
+        'Сонгино',
       ], 2),
-      _Question('What does “curious” mean?', [
-        'Eager to learn',
-        'Very tired',
-        'Not moving',
-        'Feeling cold',
+      _Question('“Сониуч” гэдэг үг ямар утгатай вэ?', [
+        'Шинэ зүйл мэдэхийг хүсдэг',
+        'Нойрмог',
+        'Хөдөлгөөнгүй',
+        'Даарсан',
       ], 0),
     ],
   ),
   _GameCategory(
-    title: 'Geography',
+    title: 'Газарзүй',
     emoji: '🌍',
     questions: [
-      _Question('What is the largest ocean on Earth?', [
-        'Atlantic',
-        'Indian',
-        'Arctic',
-        'Pacific',
-      ], 3),
-      _Question('What is the capital of Mongolia?', [
-        'Darkhan',
-        'Ulaanbaatar',
-        'Erdenet',
-        'Khovd',
+      _Question('Дэлхийн хамгийн том далай аль вэ?', [
+        'Атлантын далай',
+        'Номхон далай',
+        'Хойд мөсөн далай',
+        'Энэтхэгийн далай',
       ], 1),
-      _Question('Which continent is Egypt in?', [
-        'Africa',
-        'Europe',
-        'Asia',
-        'South America',
+      _Question('Монгол Улсын нийслэл аль хот вэ?', [
+        'Дархан',
+        'Улаанбаатар',
+        'Эрдэнэт',
+        'Ховд',
+      ], 1),
+      _Question('Египет аль тивд оршдог вэ?', [
+        'Африк',
+        'Европ',
+        'Ази',
+        'Өмнөд Америк',
       ], 0),
-      _Question('Which is the highest mountain above sea level?', [
-        'K2',
-        'Kilimanjaro',
-        'Mount Everest',
-        'Denali',
+      _Question('Дэлхийн хамгийн өндөр уул аль вэ?', [
+        'К2',
+        'Килиманжаро',
+        'Эверест',
+        'Денали',
       ], 2),
-      _Question('Which country is shaped like a boot?', [
-        'Greece',
-        'Italy',
-        'Portugal',
-        'Norway',
+      _Question('Монголын хамгийн урт гол аль вэ?', [
+        'Орхон',
+        'Сэлэнгэ',
+        'Туул',
+        'Ховд',
       ], 1),
     ],
   ),
   _GameCategory(
-    title: 'Nature',
+    title: 'Байгаль',
     emoji: '🌿',
     questions: [
-      _Question('What gas do plants absorb from the air?', [
-        'Oxygen',
-        'Carbon dioxide',
-        'Helium',
-        'Hydrogen',
+      _Question('Ургамал фотосинтезийн үед ямар хий шингээдэг вэ?', [
+        'Хүчилтөрөгч',
+        'Нүүрстөрөгчийн давхар исэл',
+        'Гели',
+        'Устөрөгч',
       ], 1),
-      _Question('What is the largest animal on Earth?', [
-        'African elephant',
-        'Blue whale',
-        'Giraffe',
-        'Polar bear',
+      _Question('Дэлхийн хамгийн том амьтан аль вэ?', [
+        'Африкийн заан',
+        'Хөх халим',
+        'Анааш',
+        'Цагаан баавгай',
       ], 1),
-      _Question('What do bees collect from flowers?', [
-        'Nectar',
-        'Sand',
-        'Dew',
-        'Seeds',
+      _Question('Зөгий цэцгээс юу цуглуулдаг вэ?', [
+        'Балны шүүс',
+        'Элс',
+        'Шүүдэр',
+        'Үр',
       ], 0),
-      _Question('Which part of a plant absorbs water?', [
-        'Flower',
-        'Leaf',
-        'Root',
-        'Fruit',
+      _Question('Ургамлын аль хэсэг хөрснөөс ус шингээдэг вэ?', [
+        'Цэцэг',
+        'Навч',
+        'Үндэс',
+        'Жимс',
       ], 2),
-      _Question('What is a baby frog called?', [
-        'Cub',
-        'Tadpole',
-        'Calf',
-        'Chick',
+      _Question('Мэлхийн авгалдайг юу гэж нэрлэдэг вэ?', [
+        'Бамбарууш',
+        'Авгалдай',
+        'Тугал',
+        'Дэгдээхий',
       ], 1),
     ],
   ),
   _GameCategory(
-    title: 'History',
+    title: 'Түүх',
     emoji: '🏛️',
     questions: [
-      _Question('Which ancient civilization built the pyramids at Giza?', [
-        'Romans',
-        'Ancient Egyptians',
-        'Maya',
-        'Vikings',
+      _Question('Гизагийн пирамидуудыг хэн барьсан бэ?', [
+        'Ромчууд',
+        'Эртний египетчүүд',
+        'Майячууд',
+        'Викингүүд',
       ], 1),
-      _Question('Who was the first person to walk on the Moon?', [
-        'Yuri Gagarin',
-        'Neil Armstrong',
-        'Buzz Aldrin',
-        'John Glenn',
+      _Question('Саран дээр хөл тавьсан анхны хүн хэн бэ?', [
+        'Юрий Гагарин',
+        'Нил Армстронг',
+        'Базз Олдрин',
+        'Жон Гленн',
       ], 1),
-      _Question('The Mongol Empire was founded by whom?', [
-        'Kublai Khan',
-        'Genghis Khan',
-        'Attila',
-        'Ogedei Khan',
+      _Question('Их Монгол Улсыг хэн байгуулсан бэ?', [
+        'Хубилай хаан',
+        'Чингис хаан',
+        'Аттила',
+        'Өгэдэй хаан',
       ], 1),
-      _Question('Where did the Olympic Games begin?', [
-        'Ancient Greece',
-        'Ancient Rome',
-        'China',
-        'Persia',
+      _Question('Олимпын наадам анх хаана зохиогдсон бэ?', [
+        'Эртний Грек',
+        'Эртний Ром',
+        'Хятад',
+        'Перс',
       ], 0),
-      _Question('Which invention is Johannes Gutenberg known for?', [
-        'Steam engine',
-        'Printing press',
-        'Telephone',
-        'Compass',
+      _Question('Иоханн Гутенберг юуг зохион бүтээсэн бэ?', [
+        'Уурын хөдөлгүүр',
+        'Хэвлэх машин',
+        'Утас',
+        'Луужин',
       ], 1),
+    ],
+  ),
+  _GameCategory(
+    title: 'Математик',
+    emoji: '🔢',
+    questions: [
+      _Question('12 + 8 = ?', ['18', '20', '22', '24'], 1),
+      _Question('7 × 6 = ?', ['42', '36', '48', '40'], 0),
+      _Question('81-ийн язгуур хэд вэ?', ['8', '9', '10', '11'], 1),
+      _Question('100-аас 37 = ?', ['63', '73', '67', '53'], 0),
+      _Question('3/4-ийг ямар тоо гэж нэрлэдэг вэ?', [
+        'Энгийн бутархай',
+        'Бүхэл тоо',
+        'Аравтын бутархай',
+        'Сөрөг тоо',
+      ], 0),
+    ],
+  ),
+  _GameCategory(
+    title: 'Монгол соёл',
+    emoji: '🇲🇳',
+    questions: [
+      _Question('Монгол Улсын төрийн сүлдний төвд ямар дүрс байдаг вэ?', [
+        'Соёмбо',
+        'Арслан',
+        'Бүргэд',
+        'Хэрэм',
+      ], 0),
+      _Question('Монголчуудын уламжлалт сууцыг юу гэдэг вэ?', [
+        'Гэр',
+        'Ордон',
+        'Байшин',
+        'Сүм',
+      ], 0),
+      _Question('Үндэсний их баяр наадмын гурван төрөл юу вэ?', [
+        'Бөх, хурдан морь, сурын харваа',
+        'Хөлбөмбөг, сагс, теннис',
+        'Дуу, бүжиг, зураг',
+        'Уралдаан, аялал, тулаан',
+      ], 0),
+      _Question('Монгол бичгийг аль чиглэлд бичдэг вэ?', [
+        'Дээрээс доош, мөрийг зүүнээс баруун',
+        'Зүүнээс баруун, мөрийг дээрээс доош',
+        'Баруунаас зүүн, мөрийг доороос дээш',
+        'Доороос дээш, мөрийг баруунаас зүүн',
+      ], 0),
+      _Question('Монголын уламжлалт хоолойн урлагийг юу гэдэг вэ?', [
+        'Хөөмий',
+        'Рэп',
+        'Поп',
+        'Рок',
+      ], 0),
     ],
   ),
 ];
